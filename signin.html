@@ -235,49 +235,93 @@
 
     </div>
 
-
+    <script src="js/data.js"></script>
+    <script src="js/api.js"></script>
     <script>
+        const form = document.getElementById("signinForm");
+        const createBtn = document.querySelector(".create-button");
+        const message = document.getElementById("message");
 
-        let form = document.getElementById("signinForm");
-        let createBtn = document.querySelector(".create-button");
-
-        form.addEventListener("submit", function(event) {
+        form.addEventListener("submit", async function(event) {
             event.preventDefault();
-            let email = document.getElementById("email").value.trim();
-            let password = document.getElementById("password").value;
-            let message = document.getElementById("message");
+            const email = document.getElementById("email").value.trim();
+            const password = document.getElementById("password").value;
+            const submitBtn = form.querySelector('button[type="submit"]');
 
-            if (email === "" || password === "") {
-                message.innerHTML = "Please fill all the fields.";
+            if (!email || !password) {
+                message.textContent = "Please fill in all fields.";
                 message.style.color = "#d9534f";
-            } else {
-                let displayName = email.split("@")[0];
-                displayName = displayName.charAt(0).toUpperCase() + displayName.slice(1);
-                localStorage.setItem("yaschi_user", JSON.stringify({ name: displayName, email: email }));
-                message.style.color = "#9fb7aa";
-                message.innerHTML = `Welcome back, ${displayName} ♡ Redirecting...`;
+                return;
+            }
+
+            try {
+                if (submitBtn) {
+                    submitBtn.disabled = true;
+                    submitBtn.textContent = "Signing In...";
+                }
+                message.textContent = "";
+
+                if (window.YaschiAPI) {
+                    const res = await window.YaschiAPI.login(email, password);
+                    const userName = (res.user && res.user.name) || email.split("@")[0];
+                    message.style.color = "#2e7d32";
+                    message.textContent = `Welcome back, ${userName} ♡ Redirecting...`;
+                } else {
+                    const displayName = email.split("@")[0];
+                    localStorage.setItem("yaschi_user", JSON.stringify({ name: displayName, email }));
+                    message.style.color = "#9fb7aa";
+                    message.textContent = `Welcome back, ${displayName} ♡ Redirecting...`;
+                }
+
                 setTimeout(() => {
                     window.location.href = "index.html";
-                }, 900);
+                }, 800);
+            } catch (err) {
+                message.style.color = "#d9534f";
+                message.textContent = err.message || "Failed to sign in. Please verify your credentials.";
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = "Sign In";
+                }
             }
         });
 
         if (createBtn) {
-            createBtn.addEventListener("click", function() {
-                let email = document.getElementById("email").value.trim() || "cottagedreamer@yaschi.com";
-                let displayName = email.split("@")[0];
-                displayName = displayName.charAt(0).toUpperCase() + displayName.slice(1);
-                localStorage.setItem("yaschi_user", JSON.stringify({ name: displayName, email: email }));
-                let message = document.getElementById("message");
-                message.style.color = "#9fb7aa";
-                message.innerHTML = `Account created for ${displayName}! Welcome to Yaschi ♡`;
-                setTimeout(() => {
-                    window.location.href = "index.html";
-                }, 900);
+            createBtn.addEventListener("click", async function() {
+                const email = document.getElementById("email").value.trim() || prompt("Enter your email address:", "cottagedreamer@yaschi.com");
+                if (!email) return;
+                const password = document.getElementById("password").value || prompt("Create a password (min 6 characters):", "yaschi_secret_123");
+                if (!password) return;
+
+                let defaultName = email.split("@")[0];
+                defaultName = defaultName.charAt(0).toUpperCase() + defaultName.slice(1);
+                const name = prompt("Enter your full name:", defaultName) || defaultName;
+
+                try {
+                    message.textContent = "Creating your account...";
+                    message.style.color = "#555";
+
+                    if (window.YaschiAPI) {
+                        const res = await window.YaschiAPI.register({ name, email, password });
+                        message.style.color = "#2e7d32";
+                        message.textContent = `Account created for ${name}! Welcome to Yaschi ♡`;
+                    } else {
+                        localStorage.setItem("yaschi_user", JSON.stringify({ name, email }));
+                        message.style.color = "#9fb7aa";
+                        message.textContent = `Account created for ${name}! Welcome to Yaschi ♡`;
+                    }
+
+                    setTimeout(() => {
+                        window.location.href = "index.html";
+                    }, 900);
+                } catch (err) {
+                    message.style.color = "#d9534f";
+                    message.textContent = err.message || "Could not register account. The email may already be in use.";
+                }
             });
         }
     </script>
-
 </body>
 
 </html>

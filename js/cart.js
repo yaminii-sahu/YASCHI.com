@@ -53,6 +53,19 @@ const YaschiCart = {
 
         this.saveItems(items);
         this.showToast(`Added "${product.name}" (${size}) to your bag!`);
+
+        // Asynchronous background sync to Express backend
+        if (window.YaschiAPI && window.YaschiAPI.isHttp && window.YaschiAPI.isHttp()) {
+            fetch('/api/cart/items', {
+                method: 'POST',
+                headers: window.YaschiAPI.getHeaders(),
+                body: JSON.stringify({
+                    productId: product.id,
+                    size: size,
+                    quantity: Number(quantity)
+                })
+            }).catch(() => {});
+        }
     },
 
     /**

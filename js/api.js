@@ -358,12 +358,13 @@ const YaschiAPI = {
             try {
                 const res = await fetch('/api/orders', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(order)
+                    headers: this.getHeaders(),
+                    body: JSON.stringify(orderData)
                 });
                 if (res.ok) {
                     const data = await res.json();
-                    if (data && data.order) return data.order;
+                    const created = data.data || data.order;
+                    if (created) return created;
                 }
             } catch (e) {}
         }
@@ -391,10 +392,13 @@ const YaschiAPI = {
     getOrders: async function() {
         if (this.isHttp()) {
             try {
-                const res = await fetch('/api/orders');
+                const res = await fetch('/api/orders', {
+                    headers: this.getHeaders()
+                });
                 if (res.ok) {
                     const data = await res.json();
-                    if (data && Array.isArray(data.orders)) return data.orders;
+                    const list = data.data || data.orders;
+                    if (Array.isArray(list)) return list;
                 }
             } catch (e) {}
         }
@@ -444,6 +448,228 @@ const YaschiAPI = {
         localStorage.setItem(STORAGE_KEYS.CATEGORIES, JSON.stringify(window.INITIAL_CATEGORIES || []));
         localStorage.setItem(STORAGE_KEYS.HERO, JSON.stringify(window.INITIAL_HERO_SETTINGS || {}));
         return true;
+    },
+
+    /**
+     * Session ID management for guest cart/wishlist
+     */
+    getSessionId: function() {
+        let sid = localStorage.getItem('yaschi_session_id');
+        if (!sid) {
+            sid = 'sess_' + Math.random().toString(36).substring(2, 12) + Date.now().toString(36);
+            localStorage.setItem('yaschi_session_id', sid);
+        }
+        return sid;
+    },
+
+    /**
+     * Auth token helpers
+     */
+    getAuthToken: function() {
+        return localStorage.getItem('yaschi_auth_token') || null;
+    },
+
+    setAuthToken: function(token) {
+        if (token) {
+            localStorage.setItem('yaschi_auth_token', token);
+        } else {
+            localStorage.removeItem('yaschi_auth_token');
+        }
+    },
+
+    getCurrentUser: function() {
+        try {
+            const raw = localStorage.getItem('yaschi_user');
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+            return null;
+        }
+    },
+
+    setCurrentUser: function(user) {
+        if (user) {
+            localStorage.setItem('yaschi_user', JSON.stringify(user));
+        } else {
+            localStorage.removeItem('yaschi_user');
+        }
+    },
+
+    /**
+     * Construct request headers including session and bearer auth
+     */
+    getHeaders: function(custom = {}) {
+        const headers = {
+            'Content-Type': 'application/json',
+            'x-session-id': this.getSessionId(),
+            ...custom
+        };
+        const token = this.getAuthToken();
+        if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
+            headers['x-auth-token'] = token;
+        }
+        return headers;
+    },
+
+    /**
+     * Authenticate user with email and password
+     */
+    login: async function(email, password) {
+        if (this.isHttp()) {
+            const res = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: this.getHeaders(),
+                body: JSON.stringify({ email, password })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.message || 'Login failed');
+            }
+            if (data.token) {
+                this.setAuthToken(data.token);
+            }
+            if (data.user) {
+                this.setCurrentUser(data.user);
+            }
+            return data;
+        }
+        // Fallback for offline file:// preview
+        const name = email.split('@')[0];
+        const user = { id: 'u_offline', name: name.charAt(0).toUpperCase() + name.slice(1), email };
+        this.setCurrentUser(user);
+        return { success: true, user, token: 'offline-token' };
+    },
+
+    /**
+     * Register new customer account
+     */
+    register: async function({ name, email, password, phone }) {
+        if (this.isHttp()) {
+            const res = await fetch('/api/auth/register', {
+                method: 'POST',
+                headers: this.getHeaders(),
+                body: JSON.stringify({ name, email, password, phone })
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.message || 'Registration failed');
+            }
+            if (data.token) {
+                this.setAuthToken(data.token);
+            }
+            if (data.user) {
+                this.setCurrentUser(data.user);
+            }
+            return data;
+        }
+        const user = { id: 'u_offline', name: name || 'Valued Guest', email };
+        this.setCurrentUser(user);
+        return { success: true, user, token: 'offline-token' };
+    },
+
+    /**
+     * Retrieve currently authenticated user profile
+     */
+    getMe: async function() {
+        if (!this.getAuthToken()) return null;
+        if (this.isHttp()) {
+            try {
+                const res = await fetch('/api/auth/me', {
+                    headers: this.getHeaders()
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && data.user) {
+                        this.setCurrentUser(data.user);
+                        return data.user;
+                    }
+                }
+            } catch (e) {}
+        }
+        return this.getCurrentUser();
+    },
+
+    /**
+     * Logout
+     */
+    logout: async function() {
+        if (this.isHttp() && this.getAuthToken()) {
+            try {
+                await fetch('/api/auth/logout', {
+                    method: 'POST',
+                    headers: this.getHeaders()
+                });
+            } catch (e) {}
+        }
+        this.setAuthToken(null);
+        this.setCurrentUser(null);
+        return true;
+    },
+
+    /**
+     * Reviews
+     */
+    getReviews: async function(productId) {
+        if (!productId) return [];
+        if (this.isHttp()) {
+            try {
+                const res = await fetch(`/api/products/${productId}/reviews`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && Array.isArray(data.reviews)) return data.reviews;
+                    if (data && Array.isArray(data.data)) return data.data;
+                }
+            } catch (e) {}
+        }
+        // Fallback to localStorage
+        const stored = localStorage.getItem(`yaschi_reviews_${productId}`);
+        return stored ? JSON.parse(stored) : [];
+    },
+
+    submitReview: async function(productId, { reviewerName, rating, comment }) {
+        if (this.isHttp()) {
+            try {
+                const res = await fetch(`/api/products/${productId}/reviews`, {
+                    method: 'POST',
+                    headers: this.getHeaders(),
+                    body: JSON.stringify({ reviewerName, rating, comment })
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    return data.data || data.review;
+                }
+            } catch (e) {}
+        }
+        // Fallback
+        const review = {
+            id: 'rev_' + Date.now(),
+            productId,
+            reviewerName,
+            rating: Number(rating),
+            comment,
+            createdAt: new Date().toISOString()
+        };
+        const key = `yaschi_reviews_${productId}`;
+        const existing = JSON.parse(localStorage.getItem(key) || '[]');
+        existing.unshift(review);
+        localStorage.setItem(key, JSON.stringify(existing));
+        return review;
+    },
+
+    /**
+     * Gift card validation
+     */
+    checkGiftCard: async function(code) {
+        if (!code) throw new Error('Gift card code is required');
+        if (this.isHttp()) {
+            const res = await fetch(`/api/gift-cards/${encodeURIComponent(code.trim().toUpperCase())}`);
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.message || 'Gift card is invalid or expired');
+            }
+            return data.data || data.giftCard;
+        }
+        return { code: code.toUpperCase(), balance: 1500, active: 1 };
     }
 };
 

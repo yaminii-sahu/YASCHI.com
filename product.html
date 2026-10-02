@@ -753,24 +753,42 @@
             ];
 
             const storageKey = `yaschi_reviews_${product.id}`;
-            function loadReviews() {
+            async function loadReviews() {
+                let apiReviews = [];
+                if (window.YaschiAPI && window.YaschiAPI.getReviews) {
+                    try {
+                        apiReviews = await window.YaschiAPI.getReviews(product.id);
+                    } catch (e) {}
+                }
                 const stored = JSON.parse(localStorage.getItem(storageKey) || '[]');
-                const allReviews = [...stored, ...defaultReviews];
+                const combined = [...apiReviews, ...stored, ...defaultReviews];
+                
+                // Deduplicate by id or text
+                const seen = new Set();
+                const allReviews = combined.filter(r => {
+                    const key = (r.id || '') + (r.reviewerName || r.name || '') + (r.comment || '');
+                    if (seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                });
+
                 if (reviewsContainer) {
                     reviewsContainer.innerHTML = allReviews.map(r => {
-                        const stars = '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating);
-                        const initial = r.name.charAt(0).toUpperCase();
+                        const stars = '★'.repeat(r.rating || 5) + '☆'.repeat(Math.max(0, 5 - (r.rating || 5)));
+                        const rName = r.reviewerName || r.name || 'Anonymous';
+                        const initial = rName.charAt(0).toUpperCase();
+                        const rDate = r.createdAt ? new Date(r.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : (r.date || 'Recently');
                         return `
                             <div class="review-item-card">
                                 <div class="review-item-header">
                                     <div class="reviewer-profile">
                                         <div class="reviewer-avatar">${initial}</div>
                                         <div>
-                                            <div class="reviewer-name">${r.name}</div>
+                                            <div class="reviewer-name">${rName}</div>
                                             <span class="verified-buyer-badge"><i class="fa-solid fa-circle-check"></i> Verified Buyer</span>
                                         </div>
                                     </div>
-                                    <span class="review-date">${r.date}</span>
+                                    <span class="review-date">${rDate}</span>
                                 </div>
                                 <div class="stars-row" style="margin-bottom:6px; font-size:0.95rem;">${stars}</div>
                                 <p class="review-comment">${r.comment}</p>
@@ -798,11 +816,21 @@
             }
 
             if (writeReviewForm) {
-                writeReviewForm.addEventListener('submit', (e) => {
+                writeReviewForm.addEventListener('submit', async (e) => {
                     e.preventDefault();
                     const rating = Number(document.getElementById('reviewRatingInput').value) || 5;
                     const name = document.getElementById('reviewerNameInput').value.trim();
                     const comment = document.getElementById('reviewerCommentInput').value.trim();
+
+                    if (window.YaschiAPI && window.YaschiAPI.submitReview) {
+                        try {
+                            await window.YaschiAPI.submitReview(product.id, {
+                                reviewerName: name,
+                                rating: rating,
+                                comment: comment
+                            });
+                        } catch (err) {}
+                    }
 
                     const stored = JSON.parse(localStorage.getItem(storageKey) || '[]');
                     stored.unshift({
@@ -813,7 +841,7 @@
                     });
                     localStorage.setItem(storageKey, JSON.stringify(stored));
 
-                    loadReviews();
+                    await loadReviews();
                     writeReviewForm.reset();
                     if (reviewModal) reviewModal.classList.remove('open');
                     if (window.YaschiCart && window.YaschiCart.showToast) {

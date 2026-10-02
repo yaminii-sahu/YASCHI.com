@@ -63,6 +63,12 @@ const YaschiWishlist = {
             if (window.YaschiCart && window.YaschiCart.showToast) {
                 window.YaschiCart.showToast(`Removed "${product.name}" from wishlist`, 'info');
             }
+            if (window.YaschiAPI && window.YaschiAPI.isHttp && window.YaschiAPI.isHttp()) {
+                fetch(`/api/wishlist/${product.id}`, {
+                    method: 'DELETE',
+                    headers: window.YaschiAPI.getHeaders()
+                }).catch(() => {});
+            }
             return false;
         } else {
             items.push({
@@ -79,6 +85,13 @@ const YaschiWishlist = {
             if (window.YaschiCart && window.YaschiCart.showToast) {
                 window.YaschiCart.showToast(`Saved "${product.name}" to wishlist ♡`);
             }
+            if (window.YaschiAPI && window.YaschiAPI.isHttp && window.YaschiAPI.isHttp()) {
+                fetch('/api/wishlist', {
+                    method: 'POST',
+                    headers: window.YaschiAPI.getHeaders(),
+                    body: JSON.stringify({ productId: product.id })
+                }).catch(() => {});
+            }
             return true;
         }
     },
@@ -90,6 +103,12 @@ const YaschiWishlist = {
         let items = this.getItems();
         items = items.filter(item => item.id !== productId);
         this.saveItems(items);
+        if (window.YaschiAPI && window.YaschiAPI.isHttp && window.YaschiAPI.isHttp()) {
+            fetch(`/api/wishlist/${productId}`, {
+                method: 'DELETE',
+                headers: window.YaschiAPI.getHeaders()
+            }).catch(() => {});
+        }
     },
 
     /**
