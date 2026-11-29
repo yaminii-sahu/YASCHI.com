@@ -19,6 +19,9 @@ const { errorHandler } = require('./backend/middleware/errorHandler');
 
 const app = express();
 
+// Trust Vercel / reverse proxy headers (required for express-rate-limit behind X-Forwarded-For)
+app.set('trust proxy', 1);
+
 // ============================================================================
 // 1. SECURITY & UTILITY MIDDLEWARES
 // ============================================================================

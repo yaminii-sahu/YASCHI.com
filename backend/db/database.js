@@ -1,13 +1,26 @@
 const { DatabaseSync } = require('node:sqlite');
 const config = require('../config');
 
-// Initialize SQLite database instance
-const db = new DatabaseSync(config.dbPath);
+// Reuse cached SQLite instance across warm serverless invocations
+let db = global.__yaschiDb;
 
-// Enable WAL mode & foreign keys for high performance and integrity
-db.exec('PRAGMA journal_mode = WAL;');
-db.exec('PRAGMA foreign_keys = ON;');
-db.exec('PRAGMA synchronous = NORMAL;');
+if (!db) {
+    try {
+        db = new DatabaseSync(config.dbPath);
+        if (config.isServerless) {
+            db.exec('PRAGMA journal_mode = DELETE;');
+        } else {
+            db.exec('PRAGMA journal_mode = WAL;');
+        }
+    } catch (err) {
+        console.warn(`[DB Warning] Failed to open SQLite at ${config.dbPath} (${err.message}). Falling back to :memory:.`);
+        db = new DatabaseSync(':memory:');
+    }
+
+    db.exec('PRAGMA foreign_keys = ON;');
+    db.exec('PRAGMA synchronous = NORMAL;');
+    global.__yaschiDb = db;
+}
 
 module.exports = {
     db,
