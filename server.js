@@ -53,6 +53,10 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // Static Frontend Asset Serving
 app.use(express.static(path.join(__dirname)));
 
+app.get('/', (req, res) => {
+    res.sendFile(path.join(__dirname, 'index.html'));
+});
+
 // ============================================================================
 // 2. API ENDPOINTS
 // ============================================================================
